@@ -1,0 +1,10 @@
+build/
+*.o
+*.dylib
+*.zip
+*.ipa
+*.dSYM/
+*.p12
+*.mobileprovision
+.DS_Store
+Thumbs.db
