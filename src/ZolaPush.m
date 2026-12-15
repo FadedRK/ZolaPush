@@ -14,6 +14,7 @@
 #import <mach-o/loader.h>
 #import <mach-o/fat.h>
 #import <libkern/OSByteOrder.h>
+#include <stdlib.h>
 #import "fishhook.h"
 
 #pragma mark - Cached Runtime Entitlements State
@@ -24,6 +25,7 @@ static NSString *gRealTeamID = nil;
 static NSString *gRealKeychainGroup = nil;
 static NSString *gFallbackKeychainGroup = nil;
 
+static os_unfair_lock gInitLock = OS_UNFAIR_LOCK_INIT;
 static os_unfair_lock gDirLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableSet<NSString *> *gCreatedSubdirs = nil;
 
@@ -351,6 +353,8 @@ static BOOL ZPIsOriginalZaloKeychainGroup(id _Nullable rawGroup) {
     if (![rawGroup isKindOfClass:[NSString class]]) return NO;
     NSString *s = (NSString *)rawGroup;
     if (!s.length) return NO;
+    if (gRealKeychainGroup.length > 0 && [s isEqualToString:gRealKeychainGroup]) return NO;
+    if (gRealTeamID.length > 0 && [s hasPrefix:[gRealTeamID stringByAppendingString:@"."]]) return NO;
     return [s containsString:@"CVB6BX97VM"] ||
            [s containsString:@"vn.com.vng.zalo"] ||
            [s containsString:@"zingalo"];
@@ -604,6 +608,15 @@ static BOOL ZPSwizzleInstanceMethod(Class cls, SEL sel, IMP newImp, IMP *outOrig
 
 __attribute__((constructor, visibility("default"), used))
 static void ZolaPushInit(void) {
+    os_unfair_lock_lock(&gInitLock);
+    const char *alreadyHooked = getenv("ZOLAPUSH_HOOKED");
+    if (alreadyHooked && alreadyHooked[0] == '1') {
+        os_unfair_lock_unlock(&gInitLock);
+        return;
+    }
+    setenv("ZOLAPUSH_HOOKED", "1", 1);
+    os_unfair_lock_unlock(&gInitLock);
+
     @autoreleasepool {
         ZPLoadRuntimeEntitlements();
 
